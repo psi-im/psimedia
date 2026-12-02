@@ -1,0 +1,21 @@
+name: Launch PsiMedia 1.2.2 release
+on:
+  push:
+    branches: [release-launch/v1.2.2]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: 80f37de64341093fcae4d5cb2513862d2534f125
+    steps:
+      - name: Verify source and dispatch existing release preparation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')" = "$SOURCE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/44951249541" --jq '.head_sha + " " + .conclusion' | grep -Fx "$SOURCE_SHA success"
+          gh workflow run prepare-release.yml --repo "$GITHUB_REPOSITORY" --ref master -f tag=v1.2.2
