@@ -16,16 +16,15 @@ permissions:
   contents: write
   actions: write
 
-concurrency:
-  group: psimedia-prepare-release
-  cancel-in-progress: false
-
 jobs:
   prepare-and-dispatch:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'create' && github.event.ref_type == 'branch' && startsWith(github.event.ref, 'release/'))
     name: Update embedded plugin version and publish tag
+    concurrency:
+      group: psimedia-prepare-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
