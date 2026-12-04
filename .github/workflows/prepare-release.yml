@@ -1,7 +1,8 @@
 name: Prepare PsiMedia release
-run-name: "Prepare PsiMedia ${{ inputs.tag }}"
+run-name: "Prepare PsiMedia ${{ inputs.tag || github.ref_name }}"
 
 on:
+  create:
   workflow_dispatch:
     inputs:
       tag:
@@ -21,6 +22,9 @@ concurrency:
 
 jobs:
   prepare-and-dispatch:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'create' && github.event.ref_type == 'branch' && startsWith(github.event.ref, 'release/'))
     name: Update embedded plugin version and publish tag
     runs-on: ubuntu-latest
     steps:
@@ -32,10 +36,14 @@ jobs:
         id: prepare
         shell: bash
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            TAG="${TAG#release/}"
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          elif [[ "$GITHUB_REF" != "refs/heads/master" ]]; then
             echo "::error::Run release preparation from master only"
             exit 1
           fi
@@ -48,6 +56,19 @@ jobs:
           if [[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/master)" ]]; then
             echo "::error::master advanced after checkout; rerun on latest master"
             exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == create ]]; then
+            # Branch releases must use reviewed metadata, not mutate master.
+            python3 .github/scripts/prepare-release-version.py --tag "$TAG" --check
+            if git show-ref --quiet --verify "refs/tags/$TAG"; then
+              test "$(git rev-list -n1 "$TAG")" = "$GITHUB_SHA"
+            else
+              git tag "$TAG" "$GITHUB_SHA"
+              git push origin "refs/tags/$TAG"
+            fi
+            echo "release_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if git show-ref --quiet --verify "refs/tags/$TAG"; then
             echo "::error::Tag $TAG already exists. Retry release.yml instead."
@@ -69,6 +90,7 @@ jobs:
           fi
           git tag -a "$TAG" -m "PsiMedia $TAG"
           echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           # The branch and tag either both update or neither does.
           git push --atomic origin HEAD:refs/heads/master "refs/tags/$TAG:refs/tags/$TAG"
 
@@ -76,7 +98,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref master -f "tag=$TAG"
