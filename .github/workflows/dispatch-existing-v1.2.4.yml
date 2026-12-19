@@ -1,0 +1,43 @@
+name: Dispatch existing PsiMedia v1.2.4 release
+on:
+  push:
+    branches: [codex/retry-existing-v1.2.4-osxcross]
+    paths:
+      - '.github/workflows/dispatch-existing-v1.2.4.yml'
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    concurrency:
+      group: psimedia-existing-v1.2.4-dispatch
+      cancel-in-progress: false
+    steps:
+      - name: Dispatch verified workflow without changing the immutable release refs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MASTER: 67e5613724eb733b650f67ca75e92d0a9ef98e74
+          EXPECTED_TAG: d80820d3574f01c78c7e110105186d834e656833
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$repo" = psi-im/psimedia
+          test "$(gh api "repos/$repo/git/ref/heads/master" --jq .object.sha)" = "$EXPECTED_MASTER"
+          test "$(gh api "repos/$repo/git/ref/tags/v1.2.4" --jq .object.sha)" = "$EXPECTED_TAG"
+          test "$(gh api "repos/$repo/git/ref/heads/release/v1.2.4" --jq .object.sha)" = "$EXPECTED_TAG"
+          if response=$(gh api "repos/$repo/releases/tags/v1.2.4" 2>&1); then
+            echo 'Release already exists; nothing to dispatch'
+            exit 0
+          elif ! grep -q 'HTTP 404' <<< "$response"; then
+            echo 'Could not verify absence of release'
+            exit 1
+          fi
+          active=$(gh api "repos/$repo/actions/workflows/release.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.display_title == "PsiMedia release (v1.2.4)" and .status != "completed")] | length')
+          if [[ "$active" != 0 ]]; then
+            echo 'Existing release run is active; nothing to dispatch'
+            exit 0
+          fi
+          gh workflow run release.yml --repo "$repo" --ref master -f tag=v1.2.4
