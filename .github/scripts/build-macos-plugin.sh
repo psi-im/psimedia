@@ -54,7 +54,9 @@ otool -L "$plugin" | tee "$output/mediaplugin-dependencies.txt"
 grep -F libsrtp2 "$output/mediaplugin-dependencies.txt"
 grep -F libgstreamer-1.0 "$output/mediaplugin-dependencies.txt"
 # Prevent host paths from leaking into the plugin's dynamic dependency names.
-if grep -E '(/work/|/deps/|/src/|/opt/qt-target/|/usr/lib/x86_64-linux-gnu/)' "$output/mediaplugin-dependencies.txt"; then
+# otool -L prints the inspected file's absolute path as a non-indented header.
+# Only the indented dependency entries are load commands.
+if grep -E '^[[:space:]]+(/work/|/deps/|/src/|/opt/qt-target/|/usr/lib/x86_64-linux-gnu/)' "$output/mediaplugin-dependencies.txt"; then
     echo "Non-portable cross-build path in plugin dependencies" >&2
     exit 1
 fi
