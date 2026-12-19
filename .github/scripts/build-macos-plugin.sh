@@ -15,8 +15,8 @@ unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
 test "$(pkg-config --modversion gstreamer-1.0)" = "$gst_version"
 pkg-config --exists glib-2.0 gobject-2.0 gthread-2.0 gstreamer-app-1.0 \
     gstreamer-base-1.0 gstreamer-audio-1.0 gstreamer-video-1.0 gstreamer-rtp-1.0
-lipo -verify_arch "$arch" "$gst/lib/libgstreamer-1.0.0.dylib"
-lipo -verify_arch "$arch" "$openssl/lib/libcrypto.3.dylib"
+lipo "$gst/lib/libgstreamer-1.0.0.dylib" -verify_arch "$arch"
+lipo "$openssl/lib/libcrypto.3.dylib" -verify_arch "$arch"
 # Build the same OpenSSL-backed SRTP version as Psi's DMG.
 OSXCROSS_EXTRA_ROOTS="$openssl" OSXCROSS_SOURCE_DIR=/deps/libsrtp \
     OSXCROSS_BUILD_DIR="/work/build-srtp-$arch" \

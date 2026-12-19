@@ -246,21 +246,31 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Set up shared osxcross image
         id: sdk
-        uses: Ri0n/ci-toolkit/actions/setup-osxcross@7f8547215f2aa88d8c6bdd8d09b6f8db130a98bc
+        uses: Ri0n/ci-toolkit/actions/setup-osxcross@faa2fdef3d7e771da33374dcbc32c97090942039
         with:
           qt-version: ${{ steps.qt.outputs.version }}
           qt-modules: ''
-      - name: Install Linux package extractor
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libarchive-tools
-      - name: Cache official GStreamer installers
-        uses: actions/cache@v4
+      - name: Resolve locked GStreamer SDK
+        id: gst-lock
+        run: |
+          lock=_ci/.github/macos-sdk.lock.json
+          echo "version=$(jq -er '.gstreamer.version' "$lock")" >> "$GITHUB_OUTPUT"
+          echo "runtime=$(jq -er '.gstreamer.sha256["gstreamer-1.0"]' "$lock")" >> "$GITHUB_OUTPUT"
+          echo "devel=$(jq -er '.gstreamer.sha256["gstreamer-1.0-devel"]' "$lock")" >> "$GITHUB_OUTPUT"
+      - name: Prepare official GStreamer SDK
+        id: gst
+        uses: Ri0n/ci-toolkit/actions/prepare-macos-gstreamer@faa2fdef3d7e771da33374dcbc32c97090942039
         with:
-          path: .macos-deps/*.pkg
-          key: psimedia-macos-gstreamer-${{ hashFiles('_ci/.github/macos-sdk.lock.json') }}
-      - name: Prepare locked target SDKs
+          version: ${{ steps.gst-lock.outputs.version }}
+          runtime-sha256: ${{ steps.gst-lock.outputs.runtime }}
+          devel-sha256: ${{ steps.gst-lock.outputs.devel }}
+          framework-dir: .macos-deps/GStreamer.framework
+          download-dir: .macos-deps
+          profile: core
+      - name: Prepare locked SRTP and OpenSSL SDKs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash _ci/.github/scripts/prepare-macos-sdk.sh _ci/.github/macos-sdk.lock.json .macos-deps
+        run: bash _ci/.github/scripts/prepare-macos-srtp.sh _ci/.github/macos-sdk.lock.json .macos-deps
       - name: Cache compiler output
         uses: actions/cache@v4
         with:
@@ -271,27 +281,22 @@ jobs:
       - name: Build and stage both target architectures
         shell: bash
         env:
-          BASE_IMAGE: ${{ steps.sdk.outputs.image }}
+          IMAGE: ${{ steps.sdk.outputs.image }}
+          GST_FRAMEWORK: ${{ steps.gst.outputs.framework }}
         run: |
           set -euo pipefail
           lock=_ci/.github/macos-sdk.lock.json
           target=$(jq -er '.openssl.deployment_target' "$lock")
           gst=$(jq -er '.gstreamer.version' "$lock")
           srtp=$(jq -er '.libsrtp.version' "$lock")
-          # pkg-config must be the Linux executable, querying only the target SDK.
-          docker buildx build --builder default --load -t psimedia-osxcross:local --build-arg BASE_IMAGE="$BASE_IMAGE" - <<'DOCKERFILE'
-          ARG BASE_IMAGE
-          FROM ${BASE_IMAGE}
-          RUN apt-get update && apt-get install -y --no-install-recommends pkg-config && rm -rf /var/lib/apt/lists/*
-          DOCKERFILE
           mkdir -p macos-build/ccache
           for arch in arm64 x86_64; do
             docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
               -e CCACHE_DIR=/work/ccache -e CCACHE_MAXSIZE=1G \
               -v "$PWD:/src:ro" -v "$PWD/_ci:/ci:ro" \
               -v "$PWD/.macos-deps:/deps:ro" -v "$PWD/macos-build:/work" \
-              -v "$PWD/.macos-deps/gstreamer:/Library/Frameworks/GStreamer.framework/Versions/1.0:ro" \
-              -w /src psimedia-osxcross:local \
+              -v "$GST_FRAMEWORK:/Library/Frameworks/GStreamer.framework:ro" \
+              -w /src "$IMAGE" \
               bash /ci/.github/scripts/build-macos-plugin.sh "$arch" "$target" "$gst" "$srtp"
           done
       - uses: actions/upload-artifact@v4

@@ -1,25 +1,10 @@
 #!/usr/bin/env bash
-# Download the same deployment SDKs as Psi, without running macOS installers.
+# Download the pinned SRTP source and matching OpenSSL target SDKs from Psi/QCA.
 set -euo pipefail
 lock=$1
 deps=$2
 mkdir -p "$deps"
 deps=$(realpath "$deps")
-version=$(jq -er '.gstreamer.version' "$lock")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-for package in gstreamer-1.0 gstreamer-1.0-devel; do
-    asset="$package-$version-universal.pkg"
-    archive="$deps/$asset"
-    digest=$(jq -er --arg package "$package" '.gstreamer.sha256[$package]' "$lock")
-    [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-    if ! printf '%s  %s\n' "$digest" "$archive" | sha256sum --status -c; then
-        curl --fail --location --retry 3 "https://gstreamer.freedesktop.org/data/pkg/osx/$version/$asset" -o "$archive"
-    fi
-    printf '%s  %s\n' "$digest" "$archive" | sha256sum -c
-done
-python3 "$(dirname "$0")/extract-macos-gstreamer.py" "$version" \
-    "$deps/gstreamer-1.0-$version-universal.pkg" "$deps/gstreamer-1.0-devel-$version-universal.pkg" \
-    "$deps/gstreamer"
 srtp_repo=$(jq -er '.libsrtp.repository' "$lock")
 srtp_ref=$(jq -er '.libsrtp.commit' "$lock")
 [[ "$srtp_repo" == https://github.com/cisco/libsrtp.git && "$srtp_ref" =~ ^[0-9a-f]{40}$ ]]
