@@ -10,10 +10,13 @@ gst=/Library/Frameworks/GStreamer.framework/Versions/1.0
 openssl="/deps/openssl-$arch"
 srtp="/work/srtp-$arch"
 output="/work/sdk-$arch"
+# Use the Linux tool even when CMAKE_PREFIX_PATH includes the macOS SDK.
+# Its pkg-config executable is Mach-O and cannot run in this container.
+host_pkg_config=/usr/bin/pkg-config
 export PKG_CONFIG_LIBDIR="$gst/lib/pkgconfig"
 unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
-test "$(pkg-config --modversion gstreamer-1.0)" = "$gst_version"
-pkg-config --exists glib-2.0 gobject-2.0 gthread-2.0 gstreamer-app-1.0 \
+test "$("$host_pkg_config" --modversion gstreamer-1.0)" = "$gst_version"
+"$host_pkg_config" --exists glib-2.0 gobject-2.0 gthread-2.0 gstreamer-app-1.0 \
     gstreamer-base-1.0 gstreamer-audio-1.0 gstreamer-video-1.0 gstreamer-rtp-1.0
 lipo "$gst/lib/libgstreamer-1.0.0.dylib" -verify_arch "$arch"
 lipo "$openssl/lib/libcrypto.3.dylib" -verify_arch "$arch"
@@ -36,6 +39,7 @@ OSXCROSS_EXTRA_ROOTS="$gst;$srtp;$openssl" OSXCROSS_SOURCE_DIR=/src \
     OSXCROSS_BUILD_DIR="/work/build-plugin-$arch" \
     bash "$driver/configure.sh" "$arch" "$target" \
     -DCMAKE_INSTALL_PREFIX="$output" -DCMAKE_INSTALL_NAME_DIR=@rpath \
+    -DPKG_CONFIG_EXECUTABLE="$host_pkg_config" -DPKG_CONFIG_USE_CMAKE_PREFIX_PATH=FALSE \
     -DQT_DEFAULT_MAJOR_VERSION=6 -DBUILD_DEMO=OFF -DBUILD_PSIPLUGIN=ON \
     -DPSIMEDIA_BUILD_TESTS=OFF -DPSIMEDIA_ENABLE_SRTP=ON \
     -DSRTP_ROOT="$srtp" -DPSIMEDIA_SRTP_LIBRARY="$srtp/lib/libsrtp2.dylib" \
