@@ -608,7 +608,7 @@ path2::caps="video/x-raw" \
                 GstStructure *cs;
                 GstCaps      *caps = gst_caps_new_empty();
                 cs = gst_structure_new("audio/x-raw", "rate", G_TYPE_INT, WEBRTCDSP_RATE, "format", G_TYPE_STRING,
-                                       "S16LE", "channels", G_TYPE_INT, 2, "channel-mask", GST_TYPE_BITMASK, 3,
+                                       "S16LE", "channels", G_TYPE_INT, 2, "channel-mask", GST_TYPE_BITMASK, guint64(3),
                                        nullptr);
                 gst_caps_append_structure(caps, cs);
                 GstElement *capsfilter = gst_element_factory_make("capsfilter", nullptr);
